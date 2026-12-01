@@ -26,6 +26,7 @@ from model import GPTLanguageModel, LoopedGPTLanguageModel
 
 # ===== Codex 添加：循环深度逐 token 监测所需的指标函数 =====
 from loop_metrics import estimate_loop_metrics, write_metrics_csv
+from gate_metrics import evaluate_gate, write_csv as write_gate_csv
 # ===== Codex 添加结束 =====
 
 with open("input.txt", "r", encoding="utf-8") as f:
@@ -292,3 +293,8 @@ with open("loop_val_losses.csv", "w") as f:
     for n_loops, val_loss in loop_val_losses.items():
         f.write(f"{n_loops},{val_loss:.6f}\n")
     f.write(f"gpt,{gpt_val_loss:.6f}\n")
+
+# 新实验：与真实门控一致，只评估各窗口最后一个预测位置。
+gate_rows = evaluate_gate(looped_model, val_eval_batches[: min(8, eval_iters)])
+write_gate_csv("rope_gate_metrics.csv", gate_rows)
+print("Saved rope_gate_metrics.csv")

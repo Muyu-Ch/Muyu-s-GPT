@@ -49,6 +49,11 @@ def style(ax, xlabel, ylabel):
 
 
 def main():
+    # 新实验有独立图表；已有的三张旧图保持原样。
+    if (ROOT / "rope_gate_metrics.csv").exists():
+        from plot_gate import main as plot_gate_main
+        plot_gate_main()
+        return
     depth_rows = sorted(rows("loop_token_metrics.csv"), key=lambda r: int(r["n_loops"]))
     depth = series(depth_rows, "n_loops").astype(int)
     loss = series(depth_rows, "val_loss")
