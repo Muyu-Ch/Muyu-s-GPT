@@ -130,7 +130,6 @@ class GPTLanguageModel(nn.Module):
         super().__init__()
         self.block_size = block_size
         self.token_embedding_table = nn.Embedding(vocab_size, n_embd)
-        self.position_embedding_table = nn.Embedding(block_size, n_embd)
         self.blocks = nn.Sequential(
             *[
                 Block(n_embd, n_head=n_head, block_size=block_size, dropout=dropout)
@@ -197,7 +196,6 @@ class LoopedGPTLanguageModel(nn.Module):
         self.n_loop = n_loop
         self.block_size = block_size
         self.token_embedding_table = nn.Embedding(vocab_size, n_embd)
-        self.position_embedding_table = nn.Embedding(block_size, n_embd)
         # self.blocks = nn.Sequential(
         #     *[Block(n_embd, n_head=n_head) for _ in range(n_layer)]
         # )
@@ -251,9 +249,7 @@ class LoopedGPTLanguageModel(nn.Module):
     def logits_at_each_loop(self, idx):
         """评估时复用前面循环的计算，逐轮给出 [B, T, vocab] logits。"""
         _, T = idx.shape
-        x = self.token_embedding_table(idx) + self.position_embedding_table(
-            torch.arange(T, device=idx.device)
-        )
+        x = self.token_embedding_table(idx) 
         for _ in range(self.n_loop):
             x = self.blocks(x)
             yield self.lm_head(self.ln_f(x))
