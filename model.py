@@ -8,35 +8,38 @@ from config import block_size, device, dropout, n_embd, n_head, n_layer, n_loop
 
 
 class Head(nn.Module):
-    """ one head of self-attention 自注意力机制中的单个注意力头 """
+    """one head of self-attention 自注意力机制中的单个注意力头"""
 
     def __init__(self, n_embd, head_size, block_size, dropout):
         super().__init__()
         self.key = nn.Linear(n_embd, head_size, bias=False)
         self.query = nn.Linear(n_embd, head_size, bias=False)
         self.value = nn.Linear(n_embd, head_size, bias=False)
-        self.register_buffer('trill', torch.tril(torch.ones(block_size, block_size)))
+        self.register_buffer("trill", torch.tril(torch.ones(block_size, block_size)))
 
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
-        B,T,C = x.shape
+        B, T, C = x.shape
         k = self.key(x)
         q = self.query(x)
-        wei = q @ k.transpose(-2,-1) * k.shape[-1]**-0.5
-        wei = wei.masked_fill(self.trill[:T, :T] == 0, float('-inf'))
+        wei = q @ k.transpose(-2, -1) * k.shape[-1] ** -0.5
+        wei = wei.masked_fill(self.trill[:T, :T] == 0, float("-inf"))
         wei = F.softmax(wei, dim=-1)
         wei = self.dropout(wei)
         v = self.value(x)
         out = wei @ v
         return out
 
+
 class MultiHeadAttention(nn.Module):
-    """ multiple heads of self-attention in parallel 并行运行的多个自注意力头 """
+    """multiple heads of self-attention in parallel 并行运行的多个自注意力头"""
 
     def __init__(self, n_embd, num_heads, head_size, block_size, dropout):
         super().__init__()
-        self.heads = nn.ModuleList([Head(n_embd, head_size, block_size, dropout) for _ in range(num_heads)])
+        self.heads = nn.ModuleList(
+            [Head(n_embd, head_size, block_size, dropout) for _ in range(num_heads)]
+        )
         self.proj = nn.Linear(head_size * num_heads, n_embd)
         self.dropout = nn.Dropout(dropout)
 
@@ -45,8 +48,9 @@ class MultiHeadAttention(nn.Module):
         out = self.dropout(self.proj(out))
         return out
 
+
 class FeedFoward(nn.Module):
-    """ a simple linear layer followed by a non-linearity 一个简单的线性层，后接非线性激活函数 """
+    """a simple linear layer followed by a non-linearity 一个简单的线性层，后接非线性激活函数"""
 
     def __init__(self, n_embd, dropout):
         super().__init__()
@@ -60,8 +64,9 @@ class FeedFoward(nn.Module):
     def forward(self, x):
         return self.net(x)
 
+
 class Block(nn.Module):
-    """ Transformer block: communication followed by computation Transformer 块：先通信（注意力），再计算（前馈网络） """
+    """Transformer block: communication followed by computation Transformer 块：先通信（注意力），再计算（前馈网络）"""
 
     def __init__(self, n_embd, n_head, block_size, dropout):
         super().__init__()
@@ -72,20 +77,30 @@ class Block(nn.Module):
         self.ln2 = nn.LayerNorm(n_embd)
 
     def forward(self, x):
-        x = x+self.sa(self.ln1(x))
-        x = x+self.ffwd(self.ln2(x))
+        x = x + self.sa(self.ln1(x))
+        x = x + self.ffwd(self.ln2(x))
         return x
 
-class GPTLanguageModel(nn.Module):
 
-    def __init__(self, vocab_size, n_embd=n_embd, n_head=n_head, n_layer=n_layer,
-                 block_size=block_size, dropout=dropout):
+class GPTLanguageModel(nn.Module):
+    def __init__(
+        self,
+        vocab_size,
+        n_embd=n_embd,
+        n_head=n_head,
+        n_layer=n_layer,
+        block_size=block_size,
+        dropout=dropout,
+    ):
         super().__init__()
         self.block_size = block_size
         self.token_embedding_table = nn.Embedding(vocab_size, n_embd)
         self.position_embedding_table = nn.Embedding(block_size, n_embd)
         self.blocks = nn.Sequential(
-            *[Block(n_embd, n_head=n_head, block_size=block_size, dropout=dropout) for _ in range(n_layer)]
+            *[
+                Block(n_embd, n_head=n_head, block_size=block_size, dropout=dropout)
+                for _ in range(n_layer)
+            ]
         )
         # self.blocks=Block(n_embd, n_head=n_head)
         self.ln_f = nn.LayerNorm(n_embd)
@@ -107,7 +122,7 @@ class GPTLanguageModel(nn.Module):
         tok_emb = self.token_embedding_table(idx)
         pos_emb = self.position_embedding_table(torch.arange(T, device=device))
         x = tok_emb + pos_emb
-        x=self.blocks(x)
+        x = self.blocks(x)
         # for i in range(n_layer):
         #     x = self.blocks(x)
         x = self.ln_f(x)
@@ -117,16 +132,16 @@ class GPTLanguageModel(nn.Module):
             loss = None
         else:
             B, T, C = logits.shape
-            logits = logits.view(B*T, C)
-            targets = targets.view(B*T)
+            logits = logits.view(B * T, C)
+            targets = targets.view(B * T)
             loss = F.cross_entropy(logits, targets)
 
-        return logits,loss
+        return logits, loss
 
     @torch.no_grad()
     def generate(self, idx, max_new_tokens):
         for _ in range(max_new_tokens):
-            idx_cond = idx[:, -self.block_size:]
+            idx_cond = idx[:, -self.block_size :]
             logits, loss = self(idx_cond)
             logits = logits[:, -1, :]
             probs = F.softmax(logits, dim=-1)
@@ -136,9 +151,15 @@ class GPTLanguageModel(nn.Module):
 
 
 class LoopedGPTLanguageModel(nn.Module):
-
-    def __init__(self, vocab_size, n_embd=n_embd, n_head=n_head, n_loop=n_loop,
-                 block_size=block_size, dropout=dropout):
+    def __init__(
+        self,
+        vocab_size,
+        n_embd=n_embd,
+        n_head=n_head,
+        n_loop=n_loop,
+        block_size=block_size,
+        dropout=dropout,
+    ):
         super().__init__()
         self.n_loop = n_loop
         self.block_size = block_size
@@ -147,7 +168,9 @@ class LoopedGPTLanguageModel(nn.Module):
         # self.blocks = nn.Sequential(
         #     *[Block(n_embd, n_head=n_head) for _ in range(n_layer)]
         # )
-        self.blocks=Block(n_embd, n_head=n_head, block_size=block_size, dropout=dropout)
+        self.blocks = Block(
+            n_embd, n_head=n_head, block_size=block_size, dropout=dropout
+        )
         self.ln_f = nn.LayerNorm(n_embd)
         self.lm_head = nn.Linear(n_embd, vocab_size)
 
@@ -177,7 +200,7 @@ class LoopedGPTLanguageModel(nn.Module):
         tok_emb = self.token_embedding_table(idx)
         pos_emb = self.position_embedding_table(torch.arange(T, device=device))
         x = tok_emb + pos_emb
-        #x=self.blocks(x)
+        # x=self.blocks(x)
         for i in range(n_loops):
             x = self.blocks(x)
         x = self.ln_f(x)
@@ -187,11 +210,11 @@ class LoopedGPTLanguageModel(nn.Module):
             loss = None
         else:
             B, T, C = logits.shape
-            logits = logits.view(B*T, C)
-            targets = targets.view(B*T)
+            logits = logits.view(B * T, C)
+            targets = targets.view(B * T)
             loss = F.cross_entropy(logits, targets)
 
-        return logits,loss
+        return logits, loss
 
     # ===== Codex 添加：供逐 token 监测复用中间循环结果 =====
     def logits_at_each_loop(self, idx):
@@ -203,13 +226,74 @@ class LoopedGPTLanguageModel(nn.Module):
         for _ in range(self.n_loop):
             x = self.blocks(x)
             yield self.lm_head(self.ln_f(x))
+
     # ===== Codex 添加结束 =====
 
+    @torch.no_grad()
+    def forward_with_exit_gate(self, idx, confidence_threshold=0.9, min_loops=1):
+        """按下一 token 的最大概率逐样本提前退出，返回 [B, 1, V] logits 和循环次数。"""
+        if not 0 < confidence_threshold <= 1:
+            raise ValueError("confidence_threshold must be in (0, 1]")
+        if not 1 <= min_loops <= self.n_loop:
+            raise ValueError("min_loops must be between 1 and n_loop")
+        if idx.ndim != 2 or not 1 <= idx.shape[1] <= self.block_size:
+            raise ValueError("idx must have shape [B, T] with 1 <= T <= block_size")
+
+        batch_size, length = idx.shape
+        x = self.token_embedding_table(idx) + self.position_embedding_table(
+            torch.arange(length, device=idx.device)
+        )
+        active = torch.arange(batch_size, device=idx.device)
+        selected_logits = x.new_empty((batch_size, 1, self.lm_head.out_features))
+        exit_depths = torch.empty(batch_size, dtype=torch.long, device=idx.device)
+
+        for depth in range(1, self.n_loop + 1):
+            x = self.blocks(x)
+            logits = self.lm_head(self.ln_f(x[:, -1:, :]))
+            confidence = F.softmax(logits[:, -1, :], dim=-1).amax(dim=-1)
+            exiting = (
+                (confidence >= confidence_threshold)
+                if depth >= min_loops
+                else torch.zeros_like(confidence, dtype=torch.bool)
+            )
+            if depth == self.n_loop:
+                exiting = torch.ones_like(exiting)
+            selected_logits[active[exiting]] = logits[exiting]
+            exit_depths[active[exiting]] = depth
+            if exiting.all():
+                break
+            x = x[~exiting]
+            active = active[~exiting]
+
+        return selected_logits, exit_depths
+
+    @torch.no_grad()
+    def generate_with_exit_gate(
+        self, idx, max_new_tokens, confidence_threshold=0.9, min_loops=1
+    ):
+        """置信度门控生成；返回 token 和每个生成位置的实际循环次数 [B, N]。"""
+        was_training = self.training
+        self.eval()
+        depths = []
+        try:
+            for _ in range(max_new_tokens):
+                logits, token_depths = self.forward_with_exit_gate(
+                    idx[:, -self.block_size :], confidence_threshold, min_loops
+                )
+                probs = F.softmax(logits[:, -1, :], dim=-1)
+                idx_next = torch.multinomial(probs, num_samples=1)
+                idx = torch.cat((idx, idx_next), dim=1)
+                depths.append(token_depths)
+        finally:
+            self.train(was_training)
+        return idx, torch.stack(depths, dim=1) if depths else idx.new_empty(
+            (idx.shape[0], 0)
+        )
 
     @torch.no_grad()
     def generate(self, idx, max_new_tokens):
         for _ in range(max_new_tokens):
-            idx_cond = idx[:, -self.block_size:]
+            idx_cond = idx[:, -self.block_size :]
             logits, loss = self(idx_cond)
             logits = logits[:, -1, :]
             probs = F.softmax(logits, dim=-1)
@@ -220,7 +304,7 @@ class LoopedGPTLanguageModel(nn.Module):
     @torch.no_grad()
     def generate_n_loops(self, idx, max_new_tokens, n_loops=None):
         for _ in range(max_new_tokens):
-            idx_cond = idx[:, -self.block_size:]
+            idx_cond = idx[:, -self.block_size :]
             logits, loss = self.forward_n_loops(idx_cond, n_loops=n_loops)
             logits = logits[:, -1, :]
             probs = F.softmax(logits, dim=-1)

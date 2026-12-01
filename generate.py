@@ -60,6 +60,14 @@ lmcontext = torch.zeros((1, 1), dtype=torch.long, device=device)
 print(looped_decode(looped_model.generate(lmcontext, max_new_tokens=500)[0].tolist()))
 open('looped_more.txt', 'w').write(looped_decode(looped_model.generate(lmcontext, max_new_tokens=10000)[0].tolist()))
 
+# 按最后一个位置的下一字符最大概率提前退出；阈值需结合验证集调节。
+gate_context = torch.zeros((1, 1), dtype=torch.long, device=device)
+gated_tokens, gate_depths = looped_model.generate_with_exit_gate(
+    gate_context, max_new_tokens=10000, confidence_threshold=0.9, min_loops=2
+)
+open('looped_gated_more.txt', 'w').write(looped_decode(gated_tokens[0].tolist()))
+print(f"Gated looped GPT: mean loops/token {gate_depths.float().mean().item():.2f}")
+
 # 用 4、8、12 层循环生成文本，输出格式与原来的版本一致
 for n_loops in [4, 8, 12]:
     print(f"Generating text from less_looped_gpt model ({n_loops} loops)...")
@@ -70,4 +78,4 @@ for n_loops in [4, 8, 12]:
         looped_decode(looped_model.generate_n_loops(less_lmcontext, max_new_tokens=10000, n_loops=n_loops)[0].tolist())
     )
 
-print("generate.py 全部完成，文本已保存到 more.txt、looped_more.txt、less_looped_*_more.txt")
+print("generate.py 全部完成，文本已保存到 more.txt、looped_more.txt、looped_gated_more.txt、less_looped_*_more.txt")
