@@ -17,12 +17,47 @@ class Head(nn.Module):
         self.value = nn.Linear(n_embd, head_size, bias=False)
         self.register_buffer("trill", torch.tril(torch.ones(block_size, block_size)))
 
+        # RoPE: 计算每组二维向量的旋转频率
+        theta = 10000 ** (-torch.arange(0, head_size, 2).float() / head_size)
+
+        # Token 的位置编号
+        pos = torch.arange(block_size).float()
+
+        # 每个位置、每个分组的旋转角度
+        angles = torch.outer(pos, theta)
+
+        # 预计算并保存 cos 和 sin
+        self.register_buffer("cos", angles.cos())
+        self.register_buffer("sin", angles.sin())
+
         self.dropout = nn.Dropout(dropout)
+
+    def apply_rope(self, x):
+        B, T, C = x.shape
+
+        cos = self.cos[:T]
+        sin = self.sin[:T]
+
+        # 将相邻维度两两分组
+        x1 = x[..., 0::2]
+        x2 = x[..., 1::2]
+
+        # 二维旋转
+        y1 = x1 * cos - x2 * sin
+        y2 = x1 * sin + x2 * cos
+
+        # 恢复原来的维度排列
+        return torch.stack([y1, y2], dim=-1).flatten(-2).to(x.dtype)
 
     def forward(self, x):
         B, T, C = x.shape
         k = self.key(x)
         q = self.query(x)
+
+        # 新增 RoPE
+        q = self.apply_rope(q)
+        k = self.apply_rope(k)
+
         wei = q @ k.transpose(-2, -1) * k.shape[-1] ** -0.5
         wei = wei.masked_fill(self.trill[:T, :T] == 0, float("-inf"))
         wei = F.softmax(wei, dim=-1)
@@ -119,9 +154,7 @@ class GPTLanguageModel(nn.Module):
     def forward(self, idx, targets=None):
         B, T = idx.shape
 
-        tok_emb = self.token_embedding_table(idx)
-        pos_emb = self.position_embedding_table(torch.arange(T, device=device))
-        x = tok_emb + pos_emb
+        x = self.token_embedding_table(idx)
         x = self.blocks(x)
         # for i in range(n_layer):
         #     x = self.blocks(x)
@@ -197,9 +230,7 @@ class LoopedGPTLanguageModel(nn.Module):
             n_loops = self.n_loop
         B, T = idx.shape
 
-        tok_emb = self.token_embedding_table(idx)
-        pos_emb = self.position_embedding_table(torch.arange(T, device=device))
-        x = tok_emb + pos_emb
+        x = self.token_embedding_table(idx)
         # x=self.blocks(x)
         for i in range(n_loops):
             x = self.blocks(x)
@@ -240,9 +271,7 @@ class LoopedGPTLanguageModel(nn.Module):
             raise ValueError("idx must have shape [B, T] with 1 <= T <= block_size")
 
         batch_size, length = idx.shape
-        x = self.token_embedding_table(idx) + self.position_embedding_table(
-            torch.arange(length, device=idx.device)
-        )
+        x = self.token_embedding_table(idx)
         active = torch.arange(batch_size, device=idx.device)
         selected_logits = x.new_empty((batch_size, 1, self.lm_head.out_features))
         exit_depths = torch.empty(batch_size, dtype=torch.long, device=idx.device)
