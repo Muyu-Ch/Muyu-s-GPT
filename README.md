@@ -6,6 +6,8 @@
 
 ```text
 data/input.txt                    训练语料
+prepare_tinystories.py           下载 TinyStories 子集
+corpus.py                        磁盘映射编码与采样
 config.py, model.py               配置与模型
 train.py, generate.py             训练与文本生成入口
 loop_metrics.py, gate_metrics.py  评估指标
@@ -18,9 +20,11 @@ outputs/samples/                 已生成的文本
 outputs/checkpoints/             训练生成的模型权重（不纳入 Git）
 ```
 
-在项目根目录运行 `python train.py` 训练并写出指标及最佳验证 loss 的 checkpoint。运行 `python generate.py` 读取 checkpoint，生成文本到 `outputs/samples/`。运行 `python plot.py` 根据当前门控指标生成三张图到 `outputs/figures/current/`；也可运行 `python plot_gate.py`。绘图脚本可从任意工作目录调用。`python smoke_test.py` 快速检查模型的训练与推理接口。
+先运行 `python prepare_tinystories.py`，从 [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories) 下载约 2000 万字符并替换 `data/input.txt`。需要保留旧语料时请先备份。然后运行 `python train.py` 训练并写出指标及最佳验证 loss 的 checkpoint。训练时自动在 `data/cache/` 建立 uint8/uint16 编码文件，用磁盘映射采样；原有 90/10 切分、随机窗口采样和训练算法不变。首次编码需遍历语料两次，之后复用缓存。运行 `python generate.py` 读取 checkpoint，生成文本到 `outputs/samples/`。运行 `python plot.py` 根据当前门控指标生成三张图到 `outputs/figures/current/`；也可运行 `python plot_gate.py`。绘图脚本可从任意工作目录调用。`python smoke_test.py` 快速检查模型的训练与推理接口。
 
 训练使用 warmup + cosine 学习率、weight decay、梯度裁剪和早停。`outputs/checkpoints/gpt_checkpoint.pth` 与 `outputs/checkpoints/looped_gpt_checkpoint.pth` 保存验证 loss 最好的权重。当前仓库没有提交 checkpoint；首次生成文本前需完成训练或将相应权重放到该目录。
+
+仓库中已有的 `outputs/metrics/` 和图表来自更换语料前的实验，不能作为 TinyStories 的训练结果；运行新训练后会更新指标。
 
 ## 指标说明
 
