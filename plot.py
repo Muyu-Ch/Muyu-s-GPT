@@ -1,7 +1,4 @@
-"""Plot every available training and loop-depth metric with one command.
-
-Run ``python plot.py`` from any directory. Figures are saved beside this file.
-"""
+"""Plot the current gate experiment, or the legacy depth experiment if gate data is absent."""
 from __future__ import annotations
 
 import csv
@@ -14,6 +11,8 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 
 ROOT = Path(__file__).resolve().parent
+METRICS = ROOT / "outputs" / "metrics"
+LEGACY_FIGURES = ROOT / "outputs" / "figures" / "legacy"
 BLUE, ORANGE, RED, GRAY = "#2468b4", "#d48a28", "#c94b54", "#68727d"
 QUARTILES = ("#91bce3", "#5d96cc", "#3273ac", "#174978")
 
@@ -28,7 +27,7 @@ plt.rcParams.update({
 
 
 def rows(filename):
-    with (ROOT / filename).open(newline="", encoding="utf-8") as stream:
+    with (METRICS / filename).open(newline="", encoding="utf-8") as stream:
         return list(csv.DictReader(stream))
 
 
@@ -37,9 +36,10 @@ def series(data, key):
 
 
 def finish(fig, filename):
-    fig.savefig(ROOT / filename, bbox_inches="tight")
+    LEGACY_FIGURES.mkdir(parents=True, exist_ok=True)
+    fig.savefig(LEGACY_FIGURES / filename, bbox_inches="tight")
     plt.close(fig)
-    print(f"Saved {ROOT / filename}")
+    print(f"Saved {LEGACY_FIGURES / filename}")
 
 
 def style(ax, xlabel, ylabel):
@@ -50,7 +50,7 @@ def style(ax, xlabel, ylabel):
 
 def main():
     # 新实验有独立图表；已有的三张旧图保持原样。
-    if (ROOT / "rope_gate_metrics.csv").exists():
+    if (METRICS / "rope_gate_metrics.csv").exists():
         from plot_gate import main as plot_gate_main
         plot_gate_main()
         return

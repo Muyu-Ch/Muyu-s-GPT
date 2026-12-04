@@ -1,5 +1,6 @@
 import csv
 import math
+from pathlib import Path
 
 import torch
 
@@ -29,7 +30,13 @@ from loop_metrics import estimate_loop_metrics, write_metrics_csv
 from gate_metrics import evaluate_gate, write_csv as write_gate_csv
 # ===== Codex 添加结束 =====
 
-with open("input.txt", "r", encoding="utf-8") as f:
+ROOT = Path(__file__).resolve().parent
+METRICS = ROOT / "outputs" / "metrics"
+CHECKPOINTS = ROOT / "outputs" / "checkpoints"
+METRICS.mkdir(parents=True, exist_ok=True)
+CHECKPOINTS.mkdir(parents=True, exist_ok=True)
+
+with (ROOT / "data" / "input.txt").open("r", encoding="utf-8") as f:
     text = f.read()
 
 chars = sorted(list(set(text)))
@@ -209,12 +216,12 @@ looped_history, loop_best_step, loop_best_val = train_model(
 )
 
 # ===== Codex 添加：保存训练过程中的逐轮监测结果 =====
-write_metrics_csv("loop_train_metrics.csv", monitor_history)
+write_metrics_csv(METRICS / "loop_train_metrics.csv", monitor_history)
 print("Saved loop_train_metrics.csv")
 # ===== Codex 添加结束 =====
 
 # 保存完整训练曲线，便于检查 train/val 分叉和早停位置
-with open("train_history.csv", "w", newline="", encoding="utf-8") as f:
+with (METRICS / "train_history.csv").open("w", newline="", encoding="utf-8") as f:
     writer = csv.DictWriter(
         f, fieldnames=["model", "step", "train_loss", "val_loss", "lr"]
     )
@@ -236,7 +243,7 @@ torch.save(
         "best_step": gpt_best_step,
         "best_val_loss": gpt_best_val,
     },
-    "gpt_checkpoint.pth",
+    CHECKPOINTS / "gpt_checkpoint.pth",
 )
 
 torch.save(
@@ -253,7 +260,7 @@ torch.save(
         "best_step": loop_best_step,
         "best_val_loss": loop_best_val,
     },
-    "looped_gpt_checkpoint.pth",
+    CHECKPOINTS / "looped_gpt_checkpoint.pth",
 )
 
 # ==================== 训练结束后的验证指标 ====================
@@ -266,7 +273,7 @@ print(
 eval_batches = val_eval_batches
 # ===== Codex 添加：在同一批 token 上统计所有循环深度，并保存详细指标 =====
 final_metrics = estimate_loop_metrics(looped_model, eval_batches)
-write_metrics_csv("loop_token_metrics.csv", final_metrics)
+write_metrics_csv(METRICS / "loop_token_metrics.csv", final_metrics)
 loop_val_losses = {row["n_loops"]: row["val_loss"] for row in final_metrics}
 # ===== Codex 添加结束 =====
 gpt_val_loss = estimate_loss_on_batches(model, eval_batches)
@@ -288,7 +295,7 @@ print("Saved loop_token_metrics.csv")
 # ===== Codex 添加结束 =====
 
 # 保存原始数值，方便以后复查或重新画图（最后一行为普通 GPT 的对照 loss）
-with open("loop_val_losses.csv", "w") as f:
+with (METRICS / "loop_val_losses.csv").open("w") as f:
     f.write("n_loops,val_loss\n")
     for n_loops, val_loss in loop_val_losses.items():
         f.write(f"{n_loops},{val_loss:.6f}\n")
@@ -296,5 +303,5 @@ with open("loop_val_losses.csv", "w") as f:
 
 # 新实验：与真实门控一致，只评估各窗口最后一个预测位置。
 gate_rows = evaluate_gate(looped_model, val_eval_batches[: min(8, eval_iters)])
-write_gate_csv("rope_gate_metrics.csv", gate_rows)
+write_gate_csv(METRICS / "rope_gate_metrics.csv", gate_rows)
 print("Saved rope_gate_metrics.csv")

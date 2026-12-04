@@ -1,11 +1,17 @@
 import torch
+from pathlib import Path
 
 from config import device
 from model import GPTLanguageModel, LoopedGPTLanguageModel
 
+ROOT = Path(__file__).resolve().parent
+CHECKPOINTS = ROOT / "outputs" / "checkpoints"
+SAMPLES = ROOT / "outputs" / "samples"
+SAMPLES.mkdir(parents=True, exist_ok=True)
+
 print("正在加载 gpt_checkpoint.pth ...")
 
-gpt_checkpoint = torch.load('gpt_checkpoint.pth', map_location=device)
+gpt_checkpoint = torch.load(CHECKPOINTS / 'gpt_checkpoint.pth', map_location=device)
 gpt_config = gpt_checkpoint['config']
 chars = gpt_checkpoint['chars']
 
@@ -28,7 +34,7 @@ model = model.to(device)
 
 print("正在加载 looped_gpt_checkpoint.pth ...")
 
-looped_checkpoint = torch.load('looped_gpt_checkpoint.pth', map_location=device)
+looped_checkpoint = torch.load(CHECKPOINTS / 'looped_gpt_checkpoint.pth', map_location=device)
 looped_config = looped_checkpoint['config']
 looped_chars = looped_checkpoint['chars']
 
@@ -52,20 +58,20 @@ print("Generating text from gpt model...")
 
 context = torch.zeros((1, 1), dtype=torch.long, device=device)
 print(decode(model.generate(context, max_new_tokens=500)[0].tolist()))
-open('more.txt', 'w').write(decode(model.generate(context, max_new_tokens=10000)[0].tolist()))
+(SAMPLES / 'more.txt').write_text(decode(model.generate(context, max_new_tokens=10000)[0].tolist()), encoding='utf-8')
 
 print("Generating text from looped_gpt model (full n_loop loops)...")
 
 lmcontext = torch.zeros((1, 1), dtype=torch.long, device=device)
 print(looped_decode(looped_model.generate(lmcontext, max_new_tokens=500)[0].tolist()))
-open('looped_more.txt', 'w').write(looped_decode(looped_model.generate(lmcontext, max_new_tokens=10000)[0].tolist()))
+(SAMPLES / 'looped_more.txt').write_text(looped_decode(looped_model.generate(lmcontext, max_new_tokens=10000)[0].tolist()), encoding='utf-8')
 
 # 按最后一个位置的下一字符最大概率提前退出；阈值需结合验证集调节。
 gate_context = torch.zeros((1, 1), dtype=torch.long, device=device)
 gated_tokens, gate_depths = looped_model.generate_with_exit_gate(
     gate_context, max_new_tokens=10000, confidence_threshold=0.9, min_loops=2
 )
-open('looped_gated_more.txt', 'w').write(looped_decode(gated_tokens[0].tolist()))
+(SAMPLES / 'looped_gated_more.txt').write_text(looped_decode(gated_tokens[0].tolist()), encoding='utf-8')
 print(f"Gated looped GPT: mean loops/token {gate_depths.float().mean().item():.2f}")
 
 # 用 4、8、12 层循环生成文本，输出格式与原来的版本一致
@@ -74,8 +80,9 @@ for n_loops in [4, 8, 12]:
 
     less_lmcontext = torch.zeros((1, 1), dtype=torch.long, device=device)
     print(looped_decode(looped_model.generate_n_loops(less_lmcontext, max_new_tokens=500, n_loops=n_loops)[0].tolist()))
-    open(f'less_looped_{n_loops}_more.txt', 'w').write(
-        looped_decode(looped_model.generate_n_loops(less_lmcontext, max_new_tokens=10000, n_loops=n_loops)[0].tolist())
+    (SAMPLES / f'less_looped_{n_loops}_more.txt').write_text(
+        looped_decode(looped_model.generate_n_loops(less_lmcontext, max_new_tokens=10000, n_loops=n_loops)[0].tolist()),
+        encoding='utf-8',
     )
 
-print("generate.py 全部完成，文本已保存到 more.txt、looped_more.txt、looped_gated_more.txt、less_looped_*_more.txt")
+print(f"generate.py 全部完成，文本已保存到 {SAMPLES}")

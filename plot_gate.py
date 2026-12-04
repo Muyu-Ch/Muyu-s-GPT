@@ -8,10 +8,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent
+METRICS = ROOT / "outputs" / "metrics"
+FIGURES = ROOT / "outputs" / "figures" / "current"
 
 
 def main():
-    with (ROOT / "rope_gate_metrics.csv").open(newline="", encoding="utf-8") as stream:
+    FIGURES.mkdir(parents=True, exist_ok=True)
+    with (METRICS / "rope_gate_metrics.csv").open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
     lengths = sorted({int(r["context_length"]) for r in rows})
     colors = plt.cm.viridis(np.linspace(.12, .88, len(lengths)))
@@ -31,7 +34,7 @@ def main():
     axes[0].legend(title="Context tokens", frameon=False)
     for ax in axes: ax.grid(alpha=.2)
     fig.suptitle("RoPE | fixed-depth predictions at the final context position")
-    fig.savefig(ROOT / "rope_context_depth.png", bbox_inches="tight")
+    fig.savefig(FIGURES / "rope_context_depth.png", bbox_inches="tight")
     plt.close(fig)
 
     fig, axes = plt.subplots(2, 2, figsize=(12, 8), layout="constrained")
@@ -51,7 +54,7 @@ def main():
         ax.grid(alpha=.2)
     axes[0, 0].legend(frameon=False)
     fig.suptitle("Confidence exit gate | held-out final-position predictions")
-    fig.savefig(ROOT / "rope_gate_tradeoff.png", bbox_inches="tight")
+    fig.savefig(FIGURES / "rope_gate_tradeoff.png", bbox_inches="tight")
     plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(9, 4.8), layout="constrained")
@@ -68,7 +71,7 @@ def main():
     ax.set(xlabel="Confidence threshold", ylabel="Share of predictions", ylim=(0, 1),
            title=f"Exit depth distribution | {length} context tokens")
     ax.legend(title="Loops", ncol=4, bbox_to_anchor=(1.02, 1), loc="upper left", frameon=False)
-    fig.savefig(ROOT / "rope_gate_exit_distribution.png", bbox_inches="tight")
+    fig.savefig(FIGURES / "rope_gate_exit_distribution.png", bbox_inches="tight")
     plt.close(fig)
     print("Saved rope_context_depth.png, rope_gate_tradeoff.png, rope_gate_exit_distribution.png")
 
