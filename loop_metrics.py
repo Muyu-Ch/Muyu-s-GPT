@@ -9,13 +9,13 @@ from torch.nn import functional as F
 
 
 @torch.no_grad()
-def estimate_loop_metrics(model, batches, loss_change_threshold=0.01):
+def estimate_loop_metrics(model, batches, loss_change_threshold=0.01, progress_callback=None):
     was_training = model.training
     model.eval()
     losses_by_depth = [[] for _ in range(model.n_loop)]
     correct_by_depth = [[] for _ in range(model.n_loop)]
     try:
-        for inputs, targets in batches:
+        for batch_index, (inputs, targets) in enumerate(batches):
             targets = targets.reshape(-1)
             for depth, logits in enumerate(model.logits_at_each_loop(inputs)):
                 logits = logits.reshape(-1, logits.shape[-1])
@@ -23,6 +23,8 @@ def estimate_loop_metrics(model, batches, loss_change_threshold=0.01):
                     F.cross_entropy(logits, targets, reduction='none').cpu()
                 )
                 correct_by_depth[depth].append(logits.argmax(-1).eq(targets).cpu())
+            if progress_callback is not None:
+                progress_callback(batch_index + 1, len(batches))
     finally:
         model.train(was_training)
 

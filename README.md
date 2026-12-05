@@ -24,7 +24,9 @@ outputs/checkpoints/             训练生成的模型权重（不纳入 Git）
 
 训练使用 warmup + cosine 学习率、weight decay、梯度裁剪和早停。`outputs/checkpoints/gpt_checkpoint.pth` 与 `outputs/checkpoints/looped_gpt_checkpoint.pth` 保存验证 loss 最好的权重。当前仓库没有提交 checkpoint；首次生成文本前需完成训练或将相应权重放到该目录。
 
-仓库中已有的 `outputs/metrics/` 和图表来自更换语料前的实验，不能作为 TinyStories 的训练结果；运行新训练后会更新指标。
+训练和生成会向 [RUN_HISTORY.md](RUN_HISTORY.md) 追加运行记录，包括运行编号、配置、语料指纹、进度、最佳验证 loss、结束状态及用时。现有 TinyStories 结果已补录。训练步数与生成字符数通常每 5 秒刷新终端，每 30 秒写入 Markdown；评估和生成期间也有定时心跳，显示距上次进度更新的时间。预计剩余时间按当前阶段速度估算。
+
+训练完成后，CSV 和配置源码保存在 `outputs/runs/<运行编号>/`；生成完成后，文本样本和生成脚本也归档到对应编号目录。最新 CSV 和样本仍写入原来的目录，新一轮运行不会覆盖这些归档。模型权重仍只保存最新结果，不额外归档。新 checkpoint 带有训练运行编号，生成日志会记录它。异常、Ctrl+C 和 SIGTERM 会写入失败或中断状态；断电、SIGKILL 无法记录结束状态。心跳不保证计算一定有进展，判断时同时看进度计数和最后更新时间。
 
 ## 指标说明
 

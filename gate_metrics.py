@@ -40,12 +40,14 @@ def summarize(logits, targets, depths, context_length, policy, threshold):
 
 
 @torch.no_grad()
-def evaluate_gate(model, batches, context_lengths=CONTEXT_LENGTHS, thresholds=THRESHOLDS):
+def evaluate_gate(model, batches, context_lengths=CONTEXT_LENGTHS, thresholds=THRESHOLDS, progress_callback=None):
     """Same held-out windows for every depth and threshold; no generation sampling."""
     was_training = model.training
     model.eval()
     results = []
     try:
+        completed = 0
+        total = sum(length <= model.block_size for length in context_lengths) * len(batches)
         for length in context_lengths:
             if length > model.block_size:
                 continue
@@ -56,6 +58,9 @@ def evaluate_gate(model, batches, context_lengths=CONTEXT_LENGTHS, thresholds=TH
                 targets_all.append(targets[:, length - 1].cpu())
                 for i, logits in enumerate(model.logits_at_each_loop(inputs[:, :length])):
                     logits_by_depth[i].append(logits[:, -1, :].cpu())
+                completed += 1
+                if progress_callback is not None:
+                    progress_callback(completed, total)
             target = torch.cat(targets_all)
             stack = torch.stack([torch.cat(parts) for parts in logits_by_depth])
             n = target.numel()

@@ -171,14 +171,16 @@ class GPTLanguageModel(nn.Module):
         return logits, loss
 
     @torch.no_grad()
-    def generate(self, idx, max_new_tokens):
-        for _ in range(max_new_tokens):
+    def generate(self, idx, max_new_tokens, progress_callback=None):
+        for token_index in range(max_new_tokens):
             idx_cond = idx[:, -self.block_size :]
             logits, loss = self(idx_cond)
             logits = logits[:, -1, :]
             probs = F.softmax(logits, dim=-1)
             idx_next = torch.multinomial(probs, num_samples=1)
             idx = torch.cat((idx, idx_next), dim=1)
+            if progress_callback is not None:
+                progress_callback(token_index + 1, max_new_tokens)
         return idx
 
 
@@ -294,14 +296,14 @@ class LoopedGPTLanguageModel(nn.Module):
 
     @torch.no_grad()
     def generate_with_exit_gate(
-        self, idx, max_new_tokens, confidence_threshold=0.9, min_loops=1
+        self, idx, max_new_tokens, confidence_threshold=0.9, min_loops=1, progress_callback=None
     ):
         """置信度门控生成；返回 token 和每个生成位置的实际循环次数 [B, N]。"""
         was_training = self.training
         self.eval()
         depths = []
         try:
-            for _ in range(max_new_tokens):
+            for token_index in range(max_new_tokens):
                 logits, token_depths = self.forward_with_exit_gate(
                     idx[:, -self.block_size :], confidence_threshold, min_loops
                 )
@@ -309,6 +311,8 @@ class LoopedGPTLanguageModel(nn.Module):
                 idx_next = torch.multinomial(probs, num_samples=1)
                 idx = torch.cat((idx, idx_next), dim=1)
                 depths.append(token_depths)
+                if progress_callback is not None:
+                    progress_callback(token_index + 1, max_new_tokens)
         finally:
             self.train(was_training)
         return idx, torch.stack(depths, dim=1) if depths else idx.new_empty(
@@ -316,23 +320,27 @@ class LoopedGPTLanguageModel(nn.Module):
         )
 
     @torch.no_grad()
-    def generate(self, idx, max_new_tokens):
-        for _ in range(max_new_tokens):
+    def generate(self, idx, max_new_tokens, progress_callback=None):
+        for token_index in range(max_new_tokens):
             idx_cond = idx[:, -self.block_size :]
             logits, loss = self(idx_cond)
             logits = logits[:, -1, :]
             probs = F.softmax(logits, dim=-1)
             idx_next = torch.multinomial(probs, num_samples=1)
             idx = torch.cat((idx, idx_next), dim=1)
+            if progress_callback is not None:
+                progress_callback(token_index + 1, max_new_tokens)
         return idx
 
     @torch.no_grad()
-    def generate_n_loops(self, idx, max_new_tokens, n_loops=None):
-        for _ in range(max_new_tokens):
+    def generate_n_loops(self, idx, max_new_tokens, n_loops=None, progress_callback=None):
+        for token_index in range(max_new_tokens):
             idx_cond = idx[:, -self.block_size :]
             logits, loss = self.forward_n_loops(idx_cond, n_loops=n_loops)
             logits = logits[:, -1, :]
             probs = F.softmax(logits, dim=-1)
             idx_next = torch.multinomial(probs, num_samples=1)
             idx = torch.cat((idx, idx_next), dim=1)
+            if progress_callback is not None:
+                progress_callback(token_index + 1, max_new_tokens)
         return idx
